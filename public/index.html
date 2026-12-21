@@ -762,3 +762,168 @@
 
     // Кнопки синхронизации
     document.getElementById('rewindBtn').addEventListener('click', () => {
+      const nextSec = Math.max(0, getLiveTime() - 10);
+      applySeek(nextSec);
+      if (socket) socket.emit('video:seek', { currentTime: nextSec });
+    });
+
+    document.getElementById('forwardBtn').addEventListener('click', () => {
+      const nextSec = getLiveTime() + 10;
+      applySeek(nextSec);
+      if (socket) socket.emit('video:seek', { currentTime: nextSec });
+    });
+
+    document.getElementById('playPauseBtn').addEventListener('click', () => {
+      const sec = getLiveTime();
+      if (isPlaying) {
+        applyPause(sec);
+        if (socket) socket.emit('video:pause', { currentTime: sec });
+      } else {
+        applyPlay(sec);
+        if (socket) socket.emit('video:play', { currentTime: sec });
+      }
+    });
+
+    document.getElementById('syncBtn').addEventListener('click', () => {
+      const sec = getLiveTime();
+      applySeek(sec);
+      if (isPlaying) applyPlay(sec);
+      if (socket) socket.emit('video:sync', { currentTime: sec, isPlaying });
+      showToast(`Синхронизировано на ${fmtTime(sec)}`);
+    });
+
+    // Шторка выбора видео
+    const sheetBackdrop = document.getElementById('sheetBackdrop');
+    const videoUrlInput = document.getElementById('videoUrlInput');
+
+    document.getElementById('openSheetBtn').addEventListener('click', () => {
+      videoUrlInput.value = currentUrl;
+      sheetBackdrop.classList.add('open');
+    });
+
+    document.getElementById('closeSheetBtn').addEventListener('click', () => {
+      sheetBackdrop.classList.remove('open');
+    });
+
+    sheetBackdrop.addEventListener('click', (e) => {
+      if (e.target === sheetBackdrop) sheetBackdrop.classList.remove('open');
+    });
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        videoUrlInput.value = btn.getAttribute('data-preset');
+      });
+    });
+
+    document.getElementById('applyVideoBtn').addEventListener('click', () => {
+      const url = videoUrlInput.value.trim();
+      if (!url) return;
+      loadVideo(url, 0, false);
+      if (socket) socket.emit('video:change', { url });
+      sheetBackdrop.classList.remove('open');
+    });
+
+    // Чат и реакции
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      if (socket) {
+        socket.emit('chat:message', { text });
+      } else {
+        addChatMessage({ user: { name: myName }, text, time: 'сейчас' }, true);
+      }
+    });
+
+    document.querySelectorAll('.emoji-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const emoji = btn.getAttribute('data-emoji');
+        spawnEmoji(emoji);
+        if (socket) socket.emit('chat:reaction', { emoji });
+      });
+    });
+
+    // Приглашение
+    document.getElementById('inviteBtn').addEventListener('click', async () => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomId)}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('Ссылка на комнату скопирована');
+      } catch (_) {
+        showToast(shareUrl);
+      }
+    });
+
+    // Переключатель темы
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+    });
+
+    // События Socket.io
+    if (socket) {
+      socket.on('connect', () => {
+        socket.emit('room:join', {
+          roomId,
+          user: { name: myName, avatar: '' }
+        });
+      });
+
+      socket.on('room:state', (state) => {
+        if (state && state.videoUrl) {
+          loadVideo(state.videoUrl, state.currentTime || 0, Boolean(state.isPlaying));
+        }
+      });
+
+      socket.on('room:users', (users) => {
+        const list = Array.isArray(users) ? users : [];
+        document.getElementById('usersCount').textContent = `${list.length || 1} в сети`;
+        const avatars = document.getElementById('avatarsList');
+        avatars.innerHTML = '';
+        list.slice(0, 4).forEach((u) => {
+          const dot = document.createElement('span');
+          dot.className = 'avatar-dot';
+          dot.textContent = (u.name || '?').slice(0, 1).toUpperCase();
+          avatars.appendChild(dot);
+        });
+      });
+
+      socket.on('video:change', ({ url }) => {
+        loadVideo(url, 0, false);
+      });
+
+      socket.on('video:play', ({ currentTime }) => {
+        applyPlay(currentTime);
+      });
+
+      socket.on('video:pause', ({ currentTime }) => {
+        applyPause(currentTime);
+      });
+
+      socket.on('video:seek', ({ currentTime }) => {
+        applySeek(currentTime);
+      });
+
+      socket.on('video:sync', ({ currentTime, isPlaying: playing }) => {
+        applySeek(currentTime);
+        if (playing) applyPlay(currentTime);
+        else applyPause(currentTime);
+      });
+
+      socket.on('chat:message', (msg) => {
+        const isMine = msg.user && msg.user.name === myName;
+        addChatMessage(msg, isMine);
+      });
+
+      socket.on('chat:system', (text) => {
+        addSystemMessage(text);
+      });
+
+      socket.on('chat:reaction', ({ emoji }) => {
+        spawnEmoji(emoji);
+      });
+    }
+  </script>
+</body>
+</html>
