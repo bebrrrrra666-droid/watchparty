@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Watch Party — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-secondary: #f4f5f7;
+      --card: #ffffff;
+      --text: #111315;
+      --hint: #6c727a;
+      --accent: #2481cc;
+      --accent-text: #ffffff;
+      --border: #e5e7eb;
+      --sys-bg: #eef2f6;
+      --bubble-in: #f1f3f5;
+      --bubble-out: #2481cc;
+      --bubble-out-text: #ffffff;
+    }
+
+    body.dark {
+      --bg: #17212b;
+      --bg-secondary: #0e1621;
+      --card: #1d2b3a;
+      --text: #f5f7fa;
+      --hint: #8a99a8;
+      --accent: #5288c1;
+      --accent-text: #ffffff;
+      --border: #263647;
+      --sys-bg: #121c26;
+      --bubble-in: #233242;
+      --bubble-out: #2b5278;
+      --bubble-out-text: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-secondary);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    /* Шапка */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .room-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .room-title {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .room-sub {
+      font-size: 12px;
+      color: var(--hint);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .avatars {
+      display: flex;
+      align-items: center;
+    }
+
+    .avatar-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--card);
+      margin-left: -6px;
+    }
+
+    .avatar-dot:first-child {
+      margin-left: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+
+    /* Блок плеера */
+    .player-section {
+      background: #000000;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .player-box {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      position: relative;
+      background: #0b0e12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .player-box iframe,
+    .player-box video {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    .player-empty {
+      color: #a3b1c2;
+      font-size: 13px;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .reactions-layer {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    .floating-emoji {
+      position: absolute;
+      bottom: 8px;
+      font-size: 24px;
+      animation: floatUp 1.8s ease-out forwards;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) scale(0.9); }
+      100% { opacity: 0; transform: translateY(-120px) scale(1.25); }
+    }
+
+    /* Тонкая полоска синхронизации */
+    .sync-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 10px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .sync-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sync-time {
+      font-size: 11px;
+      color: var(--hint);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Чат */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-secondary);
+    }
+
+    .sys-msg {
+      align-self: center;
+      background: var(--sys-bg);
+      color: var(--hint);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      text-align: center;
+    }
+
+    .msg {
+      max-width: 82%;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .msg.mine {
+      align-self: flex-end;
+    }
+
+    .msg.other {
+      align-self: flex-start;
+    }
+
+    .msg-author {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      padding: 0 4px;
+    }
+
+    .msg.mine .msg-author {
+      display: none;
+    }
+
+    .msg-bubble {
+      padding: 8px 12px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.35;
+      background: var(--bubble-in);
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .msg.mine .msg-bubble {
+      background: var(--bubble-out);
+      color: var(--bubble-out-text);
+    }
+
+    .msg-time {
+      font-size: 10px;
+      color: var(--hint);
+      align-self: flex-end;
+      padding: 0 4px;
+    }
+
+    /* Быстрые реакции и ввод */
+    .reactions-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .emoji-btn {
+      border: none;
+      background: var(--bg-secondary);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .input-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .input-bar input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text);
+      border-radius: 20px;
+      padding: 9px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .input-bar input:focus {
+      border-color: var(--accent);
+    }
+
+    /* Bottom sheet для смены видео */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 30;
+    }
+
+    .sheet-backdrop.open {
+      display: flex;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border-top-left-radius: 18px;
+      border-top-right-radius: 18px;
+      padding: 14px 16px 22px;
+      border-top: 1px solid var(--border);
+    }
+
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+      margin: 0 auto 12px;
+    }
+
+    .sheet-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .sheet input {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 14px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="room-meta">
+        <div class="room-title" id="roomTitle">Комната</div>
+        <div class="room-sub">
+          <span class="avatars" id="avatarsList"></span>
+          <span id="usersCount">1 в сети</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="themeBtn" title="Тема">🌙</button>
+        <button class="btn btn-primary" id="inviteBtn">Пригласить</button>
+      </div>
+    </header>
+
+    <section class="player-section">
+      <div class="player-box" id="playerBox">
+        <div class="player-empty" id="playerEmpty">
+          Нажми «Сменить видео» и вставь ссылку с YouTube, Rutube, VK Видео или прямую MP4
+        </div>
+        <div class="reactions-layer" id="reactionsLayer"></div>
+      </div>
+    </section>
+
+    <div class="sync-bar">
+      <div class="sync-controls">
+        <button class="btn" id="rewindBtn">-10с</button>
+        <button class="btn" id="playPauseBtn">▶/⏸</button>
+        <button class="btn" id="forwardBtn">+10с</button>
+        <button class="btn btn-primary" id="syncBtn">Синхр</button>
+      </div>
+      <button class="btn" id="openSheetBtn">Сменить видео</button>
+      <div class="sync-time" id="timeInfo">00:00 · —</div>
+    </div>
+
+    <main class="chat-area" id="chatArea"></main>
+
+    <div class="reactions-row">
+      <button class="emoji-btn" data-emoji="🔥">🔥</button>
+      <button class="emoji-btn" data-emoji="😂">😂</button>
+      <button class="emoji-btn" data-emoji="❤️">❤️</button>
+      <button class="emoji-btn" data-emoji="😮">😮</button>
+      <button class="emoji-btn" data-emoji="👏">👏</button>
+    </div>
+
+    <form class="input-bar" id="chatForm">
+      <input type="text" id="chatInput" placeholder="Написать сообщение..." autocomplete="off" />
+      <button type="submit" class="btn btn-primary">Отправить</button>
+    </form>
+  </div>
+
+  <!-- Шторка смены видео -->
+  <div class="sheet-backdrop" id="sheetBackdrop">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Вставить ссылку на видео</div>
+      <input type="url" id="videoUrlInput" placeholder="https://rutube.ru/video/... или YouTube / VK / .mp4" />
+      <div class="preset-row">
+        <button type="button" class="btn" data-preset="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4">Тест MP4</button>
+        <button type="button" class="btn" data-preset="https://www.youtube.com/watch?v=aqz-KE-bpKQ">Тест YouTube</button>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn" id="closeSheetBtn">Отмена</button>
+        <button type="button" class="btn btn-primary" id="applyVideoBtn">Запустить для всех</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.colorScheme === 'dark') {
+        document.body.classList.add('dark');
+      }
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const roomId = params.get('room') || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || 'main-room';
+
+    const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    const myName = (tgUser && [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ')) ||
+      localStorage.getItem('wp_name') ||
+      'Зритель ' + Math.floor(100 + Math.random() * 900);
+    localStorage.setItem('wp_name', myName);
+
+    document.getElementById('roomTitle').textContent = `Комната · ${roomId}`;
+
+    const socket = typeof io === 'function' ? io() : null;
+
+    let currentUrl = '';
+    let currentSec = 0;
+    let isPlaying = false;
+    let playerKind = '—';
+    let rutubeIframe = null;
+    let htmlVideo = null;
+    let ytPlayer = null;
+    let ytReady = false;
+    let pendingYtUrl = null;
+
+    const playerBox = document.getElementById('playerBox');
+    const playerEmpty = document.getElementById('playerEmpty');
+    const reactionsLayer = document.getElementById('reactionsLayer');
+    const chatArea = document.getElementById('chatArea');
+    const timeInfo = document.getElementById('timeInfo');
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      t.textContent = text;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function updateTimeLabel() {
+      timeInfo.textContent = `${fmtTime(currentSec)} · ${playerKind}`;
+    }
+
+    function addSystemMessage(text) {
+      const el = document.createElement('div');
+      el.className = 'sys-msg';
+      el.textContent = text;
+      chatArea.appendChild(el);
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function addChatMessage(msg, isMine) {
+      const wrap = document.createElement('div');
+      wrap.className = `msg ${isMine ? 'mine' : 'other'}`;
+
+      const author = document.createElement('div');
+      author.className = 'msg-author';
+      author.textContent = msg.user?.name || 'Гость';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      bubble.textContent = msg.text;
+
+      const time = document.createElement('div');
+      time.className = 'msg-time';
+      time.textContent = msg.time || '';
+
+      wrap.appendChild(author);
+      wrap.appendChild(bubble);
+      wrap.appendChild(time);
+      chatArea.appendChild(wrap);
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function spawnEmoji(emoji) {
+      const span = document.createElement('span');
+      span.className = 'floating-emoji';
+      span.textContent = emoji;
+      span.style.left = (12 + Math.random() * 76) + '%';
+      reactionsLayer.appendChild(span);
+      setTimeout(() => span.remove(), 1850);
+    }
+
+    function parseYouTubeId(url) {
+      const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{6,})/);
+      return m ? m[1] : null;
+    }
+
+    function parseRutubeId(url) {
+      const m = url.match(/rutube\.ru\/(?:video|shorts)\/([a-zA-Z0-9]+)/);
+      return m ? m[1] : null;
+    }
+
+    function parseVkVideo(url) {
+      const m = url.match(/vk\.com\/video(-?\d+)_(\d+)/);
+      return m ? { oid: m[1], id: m[2] } : null;
+    }
+
+    function clearPlayers() {
+      rutubeIframe = null;
+      htmlVideo = null;
+      ytPlayer = null;
+      Array.from(playerBox.children).forEach((child) => {
+        if (child !== reactionsLayer && child !== playerEmpty) {
+          child.remove();
+        }
+      });
+    }
+
+    function loadVideo(url, seekSec = 0, autoPlay = false) {
+      if (!url) return;
+      currentUrl = url;
+      currentSec = seekSec || 0;
+      isPlaying = Boolean(autoPlay);
+      clearPlayers();
+      playerEmpty.style.display = 'none';
+
+      const ytId = parseYouTubeId(url);
+      const rtId = parseRutubeId(url);
+      const vk = parseVkVideo(url);
+
+      if (ytId) {
+        playerKind = 'YouTube';
+        const div = document.createElement('div');
+        div.id = 'ytPlayerContainer';
+        playerBox.insertBefore(div, reactionsLayer);
+
+        const initYT = () => {
+          ytPlayer = new YT.Player('ytPlayerContainer', {
+            videoId: ytId,
+            playerVars: { autoplay: autoPlay ? 1 : 0, rel: 0, playsinline: 1 },
+            events: {
+              onReady: (e) => {
+                if (seekSec > 0) e.target.seekTo(seekSec, true);
+                if (autoPlay) e.target.playVideo();
+              }
+            }
+          });
+        };
+
+        if (ytReady && window.YT && window.YT.Player) {
+          initYT();
+        } else {
+          pendingYtUrl = url;
+          if (!document.getElementById('ytIframeApiScript')) {
+            const tag = document.createElement('script');
+            tag.id = 'ytIframeApiScript';
+            tag.src = 'https://www.youtube.com/iframe_api';
+            document.head.appendChild(tag);
+          }
+        }
+      } else if (rtId) {
+        playerKind = 'Rutube';
+        const iframe = document.createElement('iframe');
+        iframe.src = `https://rutube.ru/play/embed/${rtId}?api=1`;
+        iframe.allow = 'autoplay; fullscreen; picture-in-picture';
+        iframe.allowFullscreen = true;
+        playerBox.insertBefore(iframe, reactionsLayer);
+        rutubeIframe = iframe;
+      } else if (vk) {
+        playerKind = 'VK Embed';
+        const iframe = document.createElement('iframe');
+        iframe.src = `https://vk.com/video_ext.php?oid=${vk.oid}&id=${vk.id}&hd=2`;
+        iframe.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+        iframe.allowFullscreen = true;
+        playerBox.insertBefore(iframe, reactionsLayer);
+      } else {
+        playerKind = 'MP4 / WebM';
+        const video = document.createElement('video');
+        video.src = url;
+        video.controls = true;
+        video.playsInline = true;
+        video.addEventListener('timeupdate', () => {
+          currentSec = video.currentTime || 0;
+          updateTimeLabel();
+        });
+        video.addEventListener('loadedmetadata', () => {
+          if (seekSec > 0) video.currentTime = seekSec;
+          if (autoPlay) video.play().catch(() => {});
+        });
+        playerBox.insertBefore(video, reactionsLayer);
+        htmlVideo = video;
+      }
+
+      updateTimeLabel();
+    }
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytReady = true;
+      if (pendingYtUrl) {
+        const u = pendingYtUrl;
+        pendingYtUrl = null;
+        loadVideo(u, currentSec, isPlaying);
+      }
+    };
+
+    window.addEventListener('message', (event) => {
+      if (!rutubeIframe || event.source !== rutubeIframe.contentWindow) return;
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data && data.type === 'player:currentTime' && typeof data.data?.time === 'number') {
+          currentSec = data.data.time;
+          updateTimeLabel();
+        }
+        if (data && data.type === 'player:changeState') {
+          if (data.data === 'playing') isPlaying = true;
+          if (data.data === 'paused') isPlaying = false;
+        }
+      } catch (_) {}
+    });
+
+    function sendRutubeCommand(type, data = {}) {
+      if (!rutubeIframe || !rutubeIframe.contentWindow) return;
+      rutubeIframe.contentWindow.postMessage(JSON.stringify({ type, data }), '*');
+    }
+
+    function getLiveTime() {
+      if (htmlVideo) return htmlVideo.currentTime || currentSec;
+      if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+        return ytPlayer.getCurrentTime() || currentSec;
+      }
+      return currentSec;
+    }
+
+    function applyPlay(sec) {
+      isPlaying = true;
+      currentSec = sec;
+      if (htmlVideo) htmlVideo.play().catch(() => {});
+      if (ytPlayer && typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
+      sendRutubeCommand('player:play');
+      updateTimeLabel();
+    }
+
+    function applyPause(sec) {
+      isPlaying = false;
+      currentSec = sec;
+      if (htmlVideo) htmlVideo.pause();
+      if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+      sendRutubeCommand('player:pause');
+      updateTimeLabel();
+    }
+
+    function applySeek(sec) {
+      const target = Math.max(0, Number(sec) || 0);
+      currentSec = target;
+      if (htmlVideo) htmlVideo.currentTime = target;
+      if (ytPlayer && typeof ytPlayer.seekTo === 'function') ytPlayer.seekTo(target, true);
+      sendRutubeCommand('player:setCurrentTime', { time: target });
+      updateTimeLabel();
+    }
+
+    // Кнопки синхронизации
+    document.getElementById('rewindBtn').addEventListener('click', () => {
